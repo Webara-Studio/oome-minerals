@@ -21,9 +21,18 @@ function invalid(res, message = 'Please review the highlighted information and t
   return res.status(400).json({ ok: false, message });
 }
 
-function buildText({ name, organisation, email, interest, message }) {
+function makeReference() {
+  const d = new Date();
+  const ymd = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `OOME-${ymd}-${rand}`;
+}
+
+function buildText({ name, organisation, email, interest, message, source, reference }) {
   return [
     'New OOME Minerals website enquiry',
+    `Reference: ${reference}`,
+    `Source page: ${source || 'contact'}`,
     '',
     `Name: ${name}`,
     `Organisation: ${organisation}`,
@@ -56,18 +65,27 @@ module.exports = async function enquiry(req, res) {
     return res.status(413).json({ ok: false, message: 'Your enquiry is too large. Please keep it concise.' });
   }
 
+  const isJson = String(req.headers['content-type'] || '').includes('application/json');
   let body;
   try {
-    body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    body = typeof req.body === 'string' && isJson ? JSON.parse(req.body || '{}') : (req.body || {});
   } catch (_) {
     return invalid(res);
   }
+  if (!isJson && body.consent === 'on') body.consent = true;
+  const redirectThankYou = reference => {
+    res.setHeader('Location', reference ? `/thank-you.html?ref=${encodeURIComponent(reference)}` : '/thank-you.html');
+    return res.status(303).end();
+  };
   if (asText(body.website)) {
     // Honeypot: acknowledge without delivering anything to discourage automated retries.
-    return res.status(202).json({ ok: true });
+    return isJson ? res.status(202).json({ ok: true }) : redirectThankYou();
   }
 
   const fields = Object.fromEntries(Object.keys(MAX_FIELD_LENGTHS).map(key => [key, asText(body[key])]));
+  fields.source = asText(body.source).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'contact';
+  const reference = makeReference();
+  fields.reference = reference;
   for (const [key, max] of Object.entries(MAX_FIELD_LENGTHS)) {
     if (!fields[key] || fields[key].length > max) return invalid(res);
   }
@@ -89,7 +107,7 @@ module.exports = async function enquiry(req, res) {
       from: process.env.CONTACT_FROM || 'OOME Minerals <admin@oomeminerals.com>',
       to: [process.env.CONTACT_TO || 'admin@oomeminerals.com'],
       reply_to: fields.email,
-      subject: `New OOME enquiry: ${fields.interest} — ${fields.name}`,
+      subject: `New OOME enquiry ${reference}: ${fields.interest} — ${fields.name}`,
       text: buildText(fields),
       html: buildHtml(fields),
     }),
@@ -100,7 +118,7 @@ module.exports = async function enquiry(req, res) {
     return res.status(502).json({ ok: false, message: 'We could not send your enquiry at present. Please try again shortly.' });
   }
 
-  return res.status(202).json({ ok: true, message: 'Thank you. Your enquiry has been sent to OOME for review.' });
+  return isJson ? res.status(202).json({ ok: true, reference, message: 'Thank you. Your enquiry has been sent to OOME for review.' }) : redirectThankYou(reference);
 };
 
 module.exports._private = { asText, escapeHtml, buildText, buildHtml };

@@ -12,6 +12,15 @@ if (button && nav) {
 
 const form = document.querySelector('#enquiry-form');
 if (form) {
+  const params = new URLSearchParams(location.search);
+  const interest = form.querySelector('#interest');
+  const sourceField = form.querySelector('#source');
+  const source = (params.get('from') || 'contact').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'contact';
+  if (sourceField) sourceField.value = source;
+  const wanted = params.get('interest');
+  if (interest && wanted && [...interest.options].some(o => o.value === wanted)) interest.value = wanted;
+  window.dataLayer = window.dataLayer || [];
+  window.dataLayer.push({ event: 'enquiry_form_view', enquiry_interest: interest ? interest.value : '', enquiry_source: source });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const status = document.querySelector('#form-status');
@@ -36,8 +45,10 @@ if (form) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.ok) throw new Error(result.message || 'Unable to send enquiry.');
-      status.textContent = result.message;
-      form.reset();
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({ event: 'enquiry_submit_success', enquiry_interest: data.interest || '', enquiry_source: data.source || source });
+      const ref = result.reference ? `?ref=${encodeURIComponent(result.reference)}` : '';
+      location.assign(`/thank-you.html${ref}`);
     } catch (error) {
       status.textContent = error.message || 'We could not send your enquiry at present. Please try again shortly.';
     } finally {
@@ -111,4 +122,10 @@ if (isHome && !reducedMotion && !constrainedConnection && !introSeen) {
   window.addEventListener('keydown', event => {
     if (event.key === 'Escape') dismissIntro();
   }, { once: true });
+}
+
+const referenceEl = document.querySelector('#enquiry-reference');
+if (referenceEl) {
+  const ref = new URLSearchParams(location.search).get('ref');
+  if (ref) referenceEl.textContent = ref.replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
 }
