@@ -21,6 +21,7 @@ if (form) {
   if (interest && wanted && [...interest.options].some(o => o.value === wanted)) interest.value = wanted;
   window.dataLayer = window.dataLayer || [];
   window.dataLayer.push({ event: 'enquiry_form_view', enquiry_interest: interest ? interest.value : '', enquiry_source: source });
+  if (typeof window.gtag === 'function') { window.gtag('event', 'enquiry_form_view', { enquiry_interest: interest ? interest.value : '', enquiry_source: source }); }
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const status = document.querySelector('#form-status');
@@ -47,6 +48,7 @@ if (form) {
       if (!response.ok || !result.ok) throw new Error(result.message || 'Unable to send enquiry.');
       window.dataLayer = window.dataLayer || [];
       window.dataLayer.push({ event: 'enquiry_submit_success', enquiry_interest: data.interest || '', enquiry_source: data.source || source });
+      if (typeof window.gtag === 'function') { window.gtag('event', 'enquiry_submit_success', { enquiry_interest: data.interest || '', enquiry_source: data.source || source }); }
       const ref = result.reference ? `?ref=${encodeURIComponent(result.reference)}` : '';
       location.assign(`/thank-you.html${ref}`);
     } catch (error) {
