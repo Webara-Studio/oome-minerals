@@ -24,3 +24,6 @@
 - [Doré versus refined bars](https://www.oomeminerals.com/dore-vs-refined-bars.html): product form, assay and settlement definitions.
 - [What changed on 1 September 2026](https://www.oomeminerals.com/ghana-local-refining-september-2026.html): local refining before export and the XRF assay basis.
 - [Dubai and India routes](https://www.oomeminerals.com/dubai-india-gold-routes.html): what Tier 1 compliance teams check.
+- [Transaction readiness guide](https://www.oomeminerals.com/transaction-readiness-ghana.html): gaps that stall Ghana mining transactions and a self-assessment checklist.
+- [Supplier verification guide](https://www.oomeminerals.com/supplier-verification-ghana.html): setting up a responsible-sourcing verification system.
+- [Counterparty diligence guide](https://www.oomeminerals.com/counterparty-diligence-pack.html): pack contents, evidence validity and refresh triggers.
