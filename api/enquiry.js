@@ -6,6 +6,29 @@ const MAX_FIELD_LENGTHS = {
   interest: 100,
   message: 4_000,
 };
+const OPTIONAL_FIELD_LENGTHS = {
+  org_type: 60,
+  jurisdiction: 100,
+  destination: 60,
+  volume_band: 40,
+  timeline: 40,
+  kyc_readiness: 80,
+  next_step: 80,
+  sector: 120,
+  timeframe: 40,
+};
+const BUYER_REQUIRED_FIELDS = ['org_type', 'jurisdiction', 'kyc_readiness'];
+const QUALIFICATION_LABELS = {
+  org_type: 'Organisation type',
+  jurisdiction: 'Jurisdiction of incorporation',
+  destination: 'Destination / refining route',
+  volume_band: 'Indicative volume band',
+  timeline: 'Timeline',
+  kyc_readiness: 'KYC readiness',
+  next_step: 'Preferred next step',
+  sector: 'Sector',
+  timeframe: 'Timeframe',
+};
 
 function asText(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -28,19 +51,39 @@ function makeReference() {
   return `OOME-${ymd}-${rand}`;
 }
 
-function buildText({ name, organisation, email, interest, message, source, reference }) {
-  return [
+function buildText(fields) {
+  const lines = [
     'New OOME Minerals website enquiry',
-    `Reference: ${reference}`,
-    `Source page: ${source || 'contact'}`,
+    `Reference: ${fields.reference}`,
+    `Source page: ${fields.source || 'contact'}`,
     '',
-    `Name: ${name}`,
-    `Organisation: ${organisation}`,
-    `Business email: ${email}`,
-    `Enquiry type: ${interest}`,
+    `Name: ${fields.name}`,
+    `Organisation: ${fields.organisation}`,
+    `Business email: ${fields.email}`,
+    `Enquiry type: ${fields.interest}`,
+  ];
+  const qualification = Object.entries(QUALIFICATION_LABELS).filter(([key]) => fields[key]);
+  if (qualification.length) {
+    lines.push('', 'Qualification details:');
+    for (const [key, label] of qualification) lines.push(`${label}: ${fields[key]}`);
+  }
+  lines.push('', 'Commercial context:', fields.message);
+  return lines.join('\n');
+}
+
+function buildAckText({ name, reference }) {
+  return [
+    `Dear ${name},`,
     '',
-    'Commercial context:',
-    message,
+    'Thank you for your professional enquiry to OOME Minerals.',
+    `Your enquiry reference is ${reference}. Please quote it in any follow-up.`,
+    '',
+    'What happens next: a human triage decision — proceed, clarify or decline — within two business days. If your enquiry proceeds, a qualification call is offered within five business days of triage.',
+    '',
+    'Please do not email sensitive documents such as passport copies, bank details or payment instructions. If your enquiry proceeds, we will provide a secure route.',
+    '',
+    'OOME Minerals · Accra, Ghana · Company No. CS170991022',
+    'enquiries@oomeminerals.com · https://www.oomeminerals.com',
   ].join('\n');
 }
 
@@ -50,6 +93,7 @@ function buildHtml(fields) {
     ['Organisation', fields.organisation],
     ['Business email', fields.email],
     ['Enquiry type', fields.interest],
+    ...Object.entries(QUALIFICATION_LABELS).filter(([key]) => fields[key]).map(([key, label]) => [label, fields[key]]),
   ].map(([label, value]) => `<tr><th align="left" style="padding:0 16px 10px 0;color:#655c4d">${label}</th><td style="padding:0 0 10px">${escapeHtml(value)}</td></tr>`).join('');
 
   return `<!doctype html><html><body style="margin:0;padding:24px;font-family:Arial,sans-serif;color:#1f1c17"><h2 style="margin:0 0 20px">New OOME Minerals website enquiry</h2><table cellpadding="0" cellspacing="0" role="presentation">${rows}</table><h3 style="margin:24px 0 8px">Commercial context</h3><p style="white-space:pre-wrap;margin:0">${escapeHtml(fields.message)}</p></body></html>`;
@@ -83,6 +127,9 @@ module.exports = async function enquiry(req, res) {
   }
 
   const fields = Object.fromEntries(Object.keys(MAX_FIELD_LENGTHS).map(key => [key, asText(body[key])]));
+  for (const [key, max] of Object.entries(OPTIONAL_FIELD_LENGTHS)) {
+    fields[key] = asText(body[key]).slice(0, max);
+  }
   fields.source = asText(body.source).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'contact';
   const reference = makeReference();
   fields.reference = reference;
@@ -90,6 +137,11 @@ module.exports = async function enquiry(req, res) {
     if (!fields[key] || fields[key].length > max) return invalid(res);
   }
   if (!/^\S+@\S+\.\S+$/.test(fields.email) || body.consent !== true) return invalid(res);
+  if (fields.interest === 'qualified-buyer') {
+    for (const key of BUYER_REQUIRED_FIELDS) {
+      if (!fields[key]) return invalid(res, 'Please complete the buyer qualification fields marked * and try again.');
+    }
+  }
 
   const resendKey = process.env.RESEND_API_KEY;
   if (!resendKey) {
@@ -118,7 +170,29 @@ module.exports = async function enquiry(req, res) {
     return res.status(502).json({ ok: false, message: 'We could not send your enquiry at present. Please try again shortly.' });
   }
 
+  // Acknowledgement to the enquirer: immediate, with reference and triage timeline.
+  // Non-fatal: the enquiry itself is already delivered above.
+  try {
+    const ack = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: process.env.CONTACT_FROM || 'OOME Minerals <admin@oomeminerals.com>',
+        to: [fields.email],
+        reply_to: 'enquiries@oomeminerals.com',
+        subject: `OOME Minerals enquiry received — reference ${reference}`,
+        text: buildAckText(fields),
+      }),
+    });
+    if (!ack.ok) console.error(`Acknowledgement delivery failed with HTTP ${ack.status}.`);
+  } catch (error) {
+    console.error('Acknowledgement delivery failed.', error);
+  }
+
   return isJson ? res.status(202).json({ ok: true, reference, message: 'Thank you. Your enquiry has been sent to OOME for review.' }) : redirectThankYou(reference);
 };
 
-module.exports._private = { asText, escapeHtml, buildText, buildHtml };
+module.exports._private = { asText, escapeHtml, buildText, buildHtml, buildAckText };

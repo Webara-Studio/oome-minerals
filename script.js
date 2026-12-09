@@ -22,6 +22,28 @@ if (form) {
   window.dataLayer = window.dataLayer || [];
   window.dataLayer.push({ event: 'enquiry_form_view', enquiry_interest: interest ? interest.value : '', enquiry_source: source });
   if (typeof window.gtag === 'function') { window.gtag('event', 'enquiry_form_view', { enquiry_interest: interest ? interest.value : '', enquiry_source: source }); }
+
+  const buyerFields = form.querySelector('#buyer-fields');
+  const consultancyFields = form.querySelector('#consultancy-fields');
+  const buyerRequired = ['org_type', 'jurisdiction', 'kyc_readiness'];
+  function syncConditionalFields() {
+    const type = interest ? interest.value : '';
+    const showBuyer = type === 'qualified-buyer';
+    const showConsultancy = type === 'mining-consultancy' || type === 'responsible-sourcing';
+    if (buyerFields) {
+      buyerFields.hidden = !showBuyer;
+      buyerFields.querySelectorAll('input, select, textarea').forEach(el => {
+        el.disabled = !showBuyer;
+        el.required = showBuyer && buyerRequired.includes(el.name);
+      });
+    }
+    if (consultancyFields) {
+      consultancyFields.hidden = !showConsultancy;
+      consultancyFields.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = !showConsultancy; });
+    }
+  }
+  if (interest) interest.addEventListener('change', syncConditionalFields);
+  syncConditionalFields();
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const status = document.querySelector('#form-status');
